@@ -1,0 +1,180 @@
+---
+title: "Commands and Tools"
+description: "Understanding the command and tool inventory in Claw Code"
+---
+
+Claw Code separates its agent surface into two inventories: **commands** (slash-style directives that control agent behaviour) and **tools** (execution primitives that perform real work). Both are loaded from static JSON snapshots and represented as `PortingModule` entries.
+
+## What are commands?
+
+Commands are built-in slash commands mirrored from the original Claude Code TypeScript implementation. They direct the agent — for example, triggering a compact, switching context, or listing available actions. They do not execute shell operations directly.
+
+The full inventory is loaded from `src/reference_data/commands_snapshot.json` at import time:
+
+```python
+SNAPSHOT_PATH = Path(__file__).resolve().parent / 'reference_data' / 'commands_snapshot.json'
+
+PORTED_COMMANDS = load_command_snapshot()  # tuple[PortingModule, ...]
+```
+
+Each entry is a `PortingModule` dataclass with `status='mirrored'`.
+
+## What are tools?
+
+Tools are execution primitives that act on the file system, run shell commands, or call external services. The core tools in the simple-mode set are:
+
+- **BashTool** — shell command execution (gated by default; see [Permissions](/concepts/permissions))
+- **FileReadTool** — read file contents
+- **FileEditTool** — apply edits to files
+
+The full inventory is loaded from `src/reference_data/tools_snapshot.json`:
+
+```python
+SNAPSHOT_PATH = Path(__file__).resolve().parent / 'reference_data' / 'tools_snapshot.json'
+
+PORTED_TOOLS = load_tool_snapshot()  # tuple[PortingModule, ...]
+```
+
+## The PortingModule dataclass
+
+Both inventories are composed of `PortingModule` entries defined in `models.py`:
+
+```python
+@dataclass(frozen=True)
+class PortingModule:
+    name: str           # canonical tool/command name, e.g. "BashTool"
+    responsibility: str # human description of what this entry does
+    source_hint: str    # origin path in the TypeScript source tree
+    status: str = 'planned'
+```
+
+Entries loaded from snapshots always carry `status='mirrored'`.
+
+## PortingBacklog
+
+A `PortingBacklog` groups modules under a title and provides summary output:
+
+```python
+@dataclass
+class PortingBacklog:
+    title: str
+    modules: list[PortingModule]
+
+    def summary_lines(self) -> list[str]:
+        return [
+            f'- {module.name} [{module.status}] — {module.responsibility} (from {module.source_hint})'
+            for module in self.modules
+        ]
+```
+
+`QueryEnginePort.render_summary()` uses `build_command_backlog()` and `build_tool_backlog()` to display both backlogs as part of the workspace summary.
+
+## Command categories
+
+The `CommandGraph` (built by `command_graph.py`) splits the command inventory into three buckets based on `source_hint` content:
+
+<CardGroup cols={3}>
+  <Card title="Built-in commands" icon="command">
+    No `plugin` or `skills` keyword in `source_hint`. These are the core slash commands ported directly from Claude Code's built-in surface.
+  </Card>
+  <Card title="Plugin commands" icon="plug">
+    `source_hint` contains `plugin`. These mirror commands that Claude Code loads from user-installed plugin extensions.
+  </Card>
+  <Card title="Skill commands" icon="graduation-cap">
+    `source_hint` contains `skills`. These mirror commands sourced from the skills subsystem.
+  </Card>
+</CardGroup>
+
+Filter commands by category using the CLI:
+
+```bash
+# Exclude plugin commands
+python3 -m src.main commands --no-plugin-commands
+
+# Exclude skill commands
+python3 -m src.main commands --no-skill-commands
+
+# Both filters combined
+python3 -m src.main commands --no-plugin-commands --no-skill-commands
+```
+
+Or call `get_commands()` directly in Python:
+
+```python
+from src.commands import get_commands
+
+builtins_only = get_commands(include_plugin_commands=False, include_skill_commands=False)
+```
+
+## Tool pool and simple mode
+
+The `ToolPool` (assembled in `tool_pool.py`) is the filtered set of tools the runtime actually works with. It is built by `assemble_tool_pool()`:
+
+```python
+@dataclass(frozen=True)
+class ToolPool:
+    tools: tuple[PortingModule, ...]
+    simple_mode: bool
+    include_mcp: bool
+```
+
+<AccordionGroup>
+  <Accordion title="Simple mode">
+    When `simple_mode=True`, the pool is reduced to exactly three tools:
+
+    ```python
+    {'BashTool', 'FileReadTool', 'FileEditTool'}
+    ```
+
+    Use this for lightweight tasks where the full tool surface is not needed.
+
+```bash
+    python3 -m src.main tools --simple-mode
+```
+  </Accordion>
+  <Accordion title="Full tool pool">
+    The default pool includes every entry in `PORTED_TOOLS`, subject to MCP and permission filtering. Inspect the current pool:
+
+```bash
+    python3 -m src.main tool-pool
+```
+  </Accordion>
+</AccordionGroup>
+
+## MCP tools
+
+Model Context Protocol tools appear in the snapshot when their `name` or `source_hint` contains `mcp`. They are included in the full pool by default.
+
+Exclude all MCP tools with the `--no-mcp` flag:
+
+```bash
+python3 -m src.main tools --no-mcp
+```
+
+Or in Python:
+
+```python
+from src.tools import get_tools
+
+tools = get_tools(include_mcp=False)
+```
+
+<Tip>
+Combine `--no-mcp` with `--deny-tool` and `--deny-prefix` for fine-grained control over which tools are active in a session. See [Permissions](/concepts/permissions) for details.
+</Tip>
+
+## Snapshot format
+
+Both `commands_snapshot.json` and `tools_snapshot.json` follow the same schema:
+
+```json
+[
+  {
+    "name": "BashTool",
+    "responsibility": "Execute shell commands in the user workspace",
+    "source_hint": "src/tools/BashTool.ts"
+  }
+]
+```
+
+The `status` field is not stored in the snapshot; it defaults to `'planned'` in the dataclass and is overridden to `'mirrored'` by the loader functions.

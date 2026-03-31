@@ -1,0 +1,308 @@
+---
+title: "QueryEnginePort"
+description: "Session-aware query engine for multi-turn agent interactions"
+---
+
+`QueryEnginePort` is the stateful conversation layer of Claw Code. It accumulates messages across turns, enforces token-budget and turn-count limits, handles structured output serialisation, and persists sessions to disk.
+
+---
+
+## QueryEngineConfig
+
+Configuration dataclass for `QueryEnginePort`. All fields have defaults; pass an instance to override behaviour.
+
+```python
+from src.query_engine import QueryEngineConfig
+
+config = QueryEngineConfig(
+    max_turns=12,
+    max_budget_tokens=4000,
+    structured_output=True,
+)
+```
+
+<ResponseField name="max_turns" type="number" default="8">
+  Maximum number of messages stored before new `submit_message` calls return `stop_reason="max_turns_reached"`.
+</ResponseField>
+
+<ResponseField name="max_budget_tokens" type="number" default="2000">
+  Token budget across the entire session (input + output, word-count approximation). When a turn would exceed this value, `stop_reason="max_budget_reached"` is returned.
+</ResponseField>
+
+<ResponseField name="compact_after_turns" type="number" default="12">
+  After each turn, if the stored message count exceeds this value the oldest messages are dropped to keep only the most recent `compact_after_turns` entries.
+</ResponseField>
+
+<ResponseField name="structured_output" type="boolean" default="false">
+  When `True`, turn output is serialised as a JSON object containing `summary` lines and `session_id`.
+</ResponseField>
+
+<ResponseField name="structured_retry_limit" type="number" default="2">
+  Number of attempts to serialise structured output before raising `RuntimeError`.
+</ResponseField>
+
+---
+
+## Factory methods
+
+### QueryEnginePort.from_workspace
+
+```python
+@classmethod
+def from_workspace(cls) -> QueryEnginePort
+```
+
+Creates a new engine instance with a fresh session ID and a `PortManifest` built from the current working directory.
+
+```python
+from src.query_engine import QueryEnginePort
+
+engine = QueryEnginePort.from_workspace()
+```
+
+### QueryEnginePort.from_saved_session
+
+```python
+@classmethod
+def from_saved_session(cls, session_id: str) -> QueryEnginePort
+```
+
+Loads a previously persisted session from `.port_sessions/<session_id>.json` and restores the message history and token usage.
+
+<ParamField path="session_id" type="string" required>
+  The hex session ID returned by `persist_session()` or `RuntimeSession.persisted_session_path`.
+</ParamField>
+
+```python
+from src.query_engine import QueryEnginePort
+
+engine = QueryEnginePort.from_saved_session("a3f9b2c1...")
+result = engine.submit_message("continue where we left off")
+```
+
+<Note>
+The transcript is marked as already flushed when restoring from a saved session, so `persist_session()` will not double-write the transcript.
+</Note>
+
+---
+
+## submit_message
+
+```python
+def submit_message(
+    self,
+    prompt: str,
+    matched_commands: tuple[str, ...] = (),
+    matched_tools: tuple[str, ...] = (),
+    denied_tools: tuple[PermissionDenial, ...] = (),
+) -> TurnResult
+```
+
+Processes one conversational turn. Checks limits, formats output, updates internal state, and returns a `TurnResult`.
+
+<ParamField path="prompt" type="string" required>
+  The user message for this turn.
+</ParamField>
+
+<ParamField path="matched_commands" type="string[]">
+  Names of commands that were routed for this prompt (from `PortRuntime.route_prompt`).
+</ParamField>
+
+<ParamField path="matched_tools" type="string[]">
+  Names of tools that were routed for this prompt.
+</ParamField>
+
+<ParamField path="denied_tools" type="PermissionDenial[]">
+  Tools that were blocked before the turn was processed. See [ToolPermissionContext](/reference/api/permissions).
+</ParamField>
+
+**Returns** `TurnResult`
+
+<ResponseField name="prompt" type="string">
+  The prompt submitted for this turn.
+</ResponseField>
+
+<ResponseField name="output" type="string">
+  Formatted turn output. Plain text by default; JSON when `structured_output=True`.
+</ResponseField>
+
+<ResponseField name="matched_commands" type="tuple[str, ...]">
+  Echo of the `matched_commands` argument.
+</ResponseField>
+
+<ResponseField name="matched_tools" type="tuple[str, ...]">
+  Echo of the `matched_tools` argument.
+</ResponseField>
+
+<ResponseField name="permission_denials" type="tuple[PermissionDenial, ...]">
+  Echo of the `denied_tools` argument.
+</ResponseField>
+
+<ResponseField name="usage" type="UsageSummary">
+  Cumulative token counts after this turn.
+  <Expandable title="properties">
+    <ResponseField name="input_tokens" type="number">
+      Cumulative word count of all prompts submitted so far.
+    </ResponseField>
+    <ResponseField name="output_tokens" type="number">
+      Cumulative word count of all outputs produced so far.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="stop_reason" type="string">
+  One of `"completed"`, `"max_turns_reached"`, or `"max_budget_reached"`.
+</ResponseField>
+
+### Stop reasons
+
+| Value | Meaning |
+|---|---|
+| `"completed"` | Turn processed normally. |
+| `"max_turns_reached"` | `mutable_messages` length has reached `max_turns`; prompt was not processed. |
+| `"max_budget_reached"` | The turn would push cumulative tokens over `max_budget_tokens`; output is still returned but no further turns should be submitted. |
+
+```python
+from src.query_engine import QueryEnginePort
+
+engine = QueryEnginePort.from_workspace()
+
+result = engine.submit_message(
+    "summarise the auth module",
+    matched_commands=("compact",),
+    matched_tools=("FileReadTool",),
+)
+
+print(result.output)
+print(result.stop_reason)   # "completed"
+print(result.usage.input_tokens, result.usage.output_tokens)
+```
+
+---
+
+## stream_submit_message
+
+```python
+def stream_submit_message(
+    self,
+    prompt: str,
+    matched_commands: tuple[str, ...] = (),
+    matched_tools: tuple[str, ...] = (),
+    denied_tools: tuple[PermissionDenial, ...] = (),
+) -> Generator[dict, None, None]
+```
+
+Yields a sequence of event dicts that mirror the streaming protocol of Claude Code, then delegates to `submit_message` internally.
+
+| Event type | When emitted | Key fields |
+|---|---|---|
+| `message_start` | Always, first | `session_id`, `prompt` |
+| `command_match` | When `matched_commands` is non-empty | `commands: tuple[str, ...]` |
+| `tool_match` | When `matched_tools` is non-empty | `tools: tuple[str, ...]` |
+| `permission_denial` | When `denied_tools` is non-empty | `denials: list[str]` (tool names) |
+| `message_delta` | Always, after submit | `text: str` |
+| `message_stop` | Always, last | `usage`, `stop_reason`, `transcript_size` |
+
+```python
+from src.query_engine import QueryEnginePort
+
+engine = QueryEnginePort.from_workspace()
+
+for event in engine.stream_submit_message("explain query routing"):
+    match event["type"]:
+        case "message_start":
+            print("session:", event["session_id"])
+        case "message_delta":
+            print(event["text"])
+        case "message_stop":
+            print("stop:", event["stop_reason"])
+```
+
+<Warning>
+`stream_submit_message` calls `submit_message` internally, so it updates session state (message history, usage totals, compaction) just like a direct `submit_message` call.
+</Warning>
+
+---
+
+## persist_session
+
+```python
+def persist_session(self) -> str
+```
+
+Flushes the transcript and writes the current session (ID, messages, token totals) to `.port_sessions/<session_id>.json`. Returns the file path as a string.
+
+```python
+from src.query_engine import QueryEnginePort
+
+engine = QueryEnginePort.from_workspace()
+path = engine.persist_session()
+print(f"Session saved to {path}")
+# Session saved to .port_sessions/a3f9b2c1...json
+```
+
+Sessions written by `persist_session` can be restored with `QueryEnginePort.from_saved_session`.
+
+---
+
+## compact_messages_if_needed
+
+```python
+def compact_messages_if_needed(self) -> None
+```
+
+Called automatically at the end of every `submit_message` turn. If the number of stored messages exceeds `compact_after_turns`, the oldest messages are dropped so that only the most recent `compact_after_turns` entries are kept. The `TranscriptStore` is compacted by the same amount.
+
+```python
+from src.query_engine import QueryEnginePort
+
+engine = QueryEnginePort.from_workspace()
+# Trigger compaction manually
+engine.compact_messages_if_needed()
+```
+
+---
+
+## replay_user_messages
+
+```python
+def replay_user_messages(self) -> tuple[str, ...]
+```
+
+Returns all prompt strings currently held in the `TranscriptStore`, in submission order. Useful for auditing or reconstructing the conversation.
+
+```python
+from src.query_engine import QueryEnginePort
+
+engine = QueryEnginePort.from_workspace()
+messages = engine.replay_user_messages()
+for i, msg in enumerate(messages):
+    print(f"{i+1}: {msg}")
+```
+
+---
+
+## flush_transcript
+
+```python
+def flush_transcript(self) -> None
+```
+
+Marks the internal `TranscriptStore` as flushed without writing anything to disk. Called automatically by `persist_session`. Call directly when you want to reset the flush flag without persisting.
+
+---
+
+## render_summary
+
+```python
+def render_summary(self) -> str
+```
+
+Returns a Markdown-formatted summary of the engine state: manifest, command surface, tool surface, session ID, turn count, permission denial count, usage totals, and configuration.
+
+```python
+from src.query_engine import QueryEnginePort
+
+engine = QueryEnginePort.from_workspace()
+print(engine.render_summary())
+```

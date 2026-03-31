@@ -1,97 +1,72 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Claw Code"
+description: "A Python harness runtime for agent tool routing, command orchestration, and session management — rewritten from Claude Code's architecture."
 ---
 
-## Setting up
+Claw Code is a Python rewrite of Claude Code's agent harness. It gives you a CLI-driven runtime for routing prompts to tools and commands, managing sessions, auditing parity against the original TypeScript architecture, and orchestrating multi-turn agent loops.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Run your first command in under a minute
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Set up Claw Code in your Python environment
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="CLI Reference" icon="terminal" href="/reference/commands/summary">
+    Explore every subcommand and flag
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Python API" icon="code" href="/reference/api/port-runtime">
+    Use PortRuntime and QueryEnginePort directly
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What you can do
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="Route prompts" icon="route" href="/guides/routing-prompts">
+    Match natural language prompts to commands and tools using the fuzzy routing engine
+  </Card>
+  <Card title="Manage sessions" icon="database" href="/guides/session-management">
+    Persist transcripts, reload sessions, and track token usage across turns
+  </Card>
+  <Card title="Audit parity" icon="magnifying-glass" href="/guides/parity-audit">
+    Compare the Python workspace against the original TypeScript archive
+  </Card>
+  <Card title="Remote modes" icon="network-wired" href="/guides/remote-modes">
+    Simulate SSH, Teleport, remote-control, and deep-link runtime branching
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Get started
 
-## Need inspiration?
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/instructkr/claw-code.git
+    cd claw-code
+    ```
+  </Step>
+  <Step title="Verify your Python environment">
+    Claw Code requires Python 3.10 or later. No additional dependencies are needed for the core runtime.
+    ```bash
+    python3 --version
+    ```
+  </Step>
+  <Step title="Run your first command">
+    Render a summary of the porting workspace:
+    ```bash
+    python3 -m src.main summary
+    ```
+  </Step>
+  <Step title="Explore commands and tools">
+    List the mirrored command and tool inventories:
+    ```bash
+    python3 -m src.main commands --limit 10
+    python3 -m src.main tools --limit 10
+    ```
+  </Step>
+</Steps>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Note>
+  A Rust port is in progress on the `dev/rust` branch, targeting a faster, memory-safe harness runtime. The Python workspace is the current stable implementation.
+</Note>

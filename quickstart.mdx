@@ -1,80 +1,186 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Quick Start"
+description: "Run your first Claw Code command in under a minute"
 ---
 
-## Get started in three steps
-
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+This guide walks you through the most useful Claw Code commands. No installation step is needed beyond cloning the repo — everything runs directly as a Python module.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  Claw Code requires Python 3.10 or later. See [Installation](/installation) for full setup instructions.
 </Note>
+
+<Steps>
+  <Step title="Clone the repo and enter it">
+    ```bash
+    git clone https://github.com/instructkr/claw-code.git
+    cd claw-code
+    ```
+  </Step>
+
+  <Step title="Verify your Python version">
+    ```bash
+    python3 --version
+    ```
+
+    ```text
+    Python 3.11.9
+    ```
+
+    <Warning>
+      Python 3.10 is the minimum supported version. The type annotation syntax used throughout `src/` (for example, `list[str] | None`) will not parse on earlier releases.
+    </Warning>
+  </Step>
+
+  <Step title="Render the porting workspace summary">
+    The `summary` command builds a live manifest of the `src/` tree and renders a Markdown report of the command and tool surface alongside session state.
+
+    ```bash
+    python3 -m src.main summary
+    ```
+
+    ```text
+    # Python Porting Workspace Summary
+
+    Port root: `/path/to/claw-code/src`
+    Total Python files: 84
+
+    Top-level Python modules:
+    - `main.py` (1 files) — CLI entrypoint
+    - `commands.py` (1 files) — command backlog metadata
+    - `tools.py` (1 files) — tool backlog metadata
+    - `models.py` (1 files) — shared dataclasses
+    - `query_engine.py` (1 files) — port orchestration summary layer
+    - `port_manifest.py` (1 files) — workspace manifest generation
+    - `runtime.py` (1 files) — Python port support module
+    - `setup.py` (1 files) — Python port support module
+
+    Command surface: 214 mirrored entries
+    - add-dir [mirrored] — Command module mirrored from archived TypeScript path commands/add-dir/add-dir.tsx (from commands/add-dir/add-dir.tsx)
+    - validation [mirrored] — Command module mirrored from archived TypeScript path commands/add-dir/validation.ts (from commands/add-dir/validation.ts)
+    ...
+
+    Tool surface: 154 mirrored entries
+    - AgentTool [mirrored] — Tool module mirrored from archived TypeScript path tools/AgentTool/AgentTool.tsx (from tools/AgentTool/AgentTool.tsx)
+    - UI [mirrored] — Tool module mirrored from archived TypeScript path tools/AgentTool/UI.tsx (from tools/AgentTool/UI.tsx)
+    ...
+
+    Session id: 3f7a2b1c...
+    Conversation turns stored: 0
+    Permission denials tracked: 0
+    Usage totals: in=0 out=0
+    Max turns: 8
+    Max budget tokens: 2000
+    Transcript flushed: False
+    ```
+  </Step>
+
+  <Step title="List mirrored command entries">
+    The `commands` subcommand prints the mirrored command inventory. Use `--limit` to control how many entries are shown.
+
+    ```bash
+    python3 -m src.main commands --limit 5
+    ```
+
+    ```text
+    Command entries: 214
+
+    - add-dir — commands/add-dir/add-dir.tsx
+    - add-dir — commands/add-dir/index.ts
+    - validation — commands/add-dir/validation.ts
+    - advisor — commands/advisor.ts
+    - agents — commands/agents/agents.tsx
+    ```
+
+    <Tip>
+      Pass `--query` to filter by name or source path, and `--no-plugin-commands` or `--no-skill-commands` to exclude plugin or skill entries.
+    </Tip>
+  </Step>
+
+  <Step title="Route a prompt">
+    The `route` command scores a natural-language prompt against both the command and tool inventories and returns the top matches ranked by relevance.
+
+    ```bash
+    python3 -m src.main route "read a file"
+    ```
+
+    ```text
+    tool	FileReadTool	2	tools/FileReadTool/FileReadTool.tsx
+    command	read	1	commands/read/index.ts
+    tool	fileRead	1	tools/FileReadTool/fileRead.ts
+    ```
+
+    Each line is tab-separated: `kind`, `name`, `score`, `source_hint`.
+
+    Use `--limit` to increase or decrease the number of results (default: 5):
+
+    ```bash
+    python3 -m src.main route "write code" --limit 3
+    ```
+
+    ```text
+    tool	FileEditTool	2	tools/FileEditTool/FileEditTool.tsx
+    command	write	1	commands/write/index.ts
+    tool	fileWrite	1	tools/FileEditTool/fileWrite.ts
+    ```
+  </Step>
+
+  <Step title="Bootstrap a session">
+    The `bootstrap` command runs a full runtime-style session report for a given prompt: it builds context, runs the setup report, routes the prompt, executes matched command and tool shims, streams events through the query engine, and persists the session to disk.
+
+    ```bash
+    python3 -m src.main bootstrap "write code"
+    ```
+
+    ```text
+    # Runtime Session
+
+    Prompt: write code
+
+    ## Context
+    python_files=84  archive_available=False
+
+    ## Setup
+    - Python: 3.11.9 (CPython)
+    - Platform: Linux-6.1.0-x86_64
+    - Test command: python3 -m unittest discover -s tests -v
+
+    ## Startup Steps
+    - start top-level prefetch side effects
+    - build workspace context
+    - load mirrored command snapshot
+    - load mirrored tool snapshot
+    - prepare parity audit hooks
+    - apply trust-gated deferred init
+
+    ## Routed Matches
+    - [tool] FileEditTool (2) — tools/FileEditTool/FileEditTool.tsx
+    - [command] write (1) — commands/write/index.ts
+
+    ## Turn Result
+    Prompt: write code
+    Matched commands: write
+    Matched tools: FileEditTool
+    Permission denials: 0
+
+    Persisted session path: .port_sessions/3f7a2b1c.json
+    ```
+
+    <Tip>
+      The session JSON written to disk can be reloaded with `python3 -m src.main load-session <session_id>`.
+    </Tip>
+  </Step>
+</Steps>
+
+## Exploring further
+
+| Command | What it does |
+|---|---|
+| `python3 -m src.main manifest` | Print the raw workspace manifest |
+| `python3 -m src.main subsystems --limit 16` | List top-level Python modules |
+| `python3 -m src.main tools --limit 10` | List mirrored tool entries |
+| `python3 -m src.main parity-audit` | Compare Python workspace against the TypeScript archive |
+| `python3 -m src.main setup-report` | Show startup prefetch and deferred-init report |
+| `python3 -m src.main turn-loop "prompt"` | Run a stateful multi-turn loop |
+| `python3 -m src.main command-graph` | Show command graph segmentation |
+| `python3 -m src.main tool-pool` | Show assembled tool pool |
+| `python3 -m src.main bootstrap-graph` | Show bootstrap/runtime graph stages |

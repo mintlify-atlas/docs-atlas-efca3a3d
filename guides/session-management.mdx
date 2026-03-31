@@ -1,0 +1,178 @@
+---
+title: "Session Management"
+description: "Persist, reload, and inspect conversation sessions"
+---
+
+Claw Code tracks conversation state in a `QueryEnginePort` instance. Each engine holds a unique `session_id`, a list of `mutable_messages`, and a `TranscriptStore`. Sessions can be persisted to disk and reloaded later.
+
+## Session anatomy
+
+| Field | Type | Description |
+|---|---|---|
+| `session_id` | `str` (UUID hex) | Auto-generated unique identifier |
+| `mutable_messages` | `list[str]` | Ordered list of prompts submitted this session |
+| `transcript_store` | `TranscriptStore` | Append-only log with a `flushed` flag |
+| `total_usage` | `UsageSummary` | Cumulative `input_tokens` / `output_tokens` |
+| `permission_denials` | `list[PermissionDenial]` | Accumulated tool-denial records |
+
+## Flushing a transcript
+
+`flush-transcript` submits a prompt, persists the session to `.port_sessions/<session_id>.json`, and reports the file path plus the flush state.
+
+```bash
+python3 -m src.main flush-transcript "<prompt>"
+```
+
+**Example output:**
+
+```text
+.port_sessions/a3f9d2e1b0c4...json
+flushed=True
+```
+
+<Steps>
+  <Step title="Submit the message">
+    `engine.submit_message(prompt)` appends the prompt to `mutable_messages` and `transcript_store.entries`, then computes projected token usage.
+  </Step>
+  <Step title="Persist the session">
+    `engine.persist_session()` calls `flush_transcript()` internally — setting `transcript_store.flushed = True` — then writes `StoredSession` JSON under `.port_sessions/`.
+  </Step>
+  <Step title="Print path and flush state">
+    The CLI prints the file path, followed by `flushed=True`.
+  </Step>
+</Steps>
+
+### `TranscriptStore.flush()`
+
+`flush()` simply marks the store as flushed — it does not clear the entries. Entries are retained for replay or compaction.
+
+```python
+store = TranscriptStore()
+store.append("hello")
+store.flush()
+assert store.flushed is True
+assert store.entries == ["hello"]  # entries preserved
+```
+
+Any subsequent `append()` call resets `flushed` to `False`.
+
+## Loading a saved session
+
+```bash
+python3 -m src.main load-session <session_id>
+```
+
+**Output format:**
+
+```text
+<session_id>
+<N> messages
+in=<input_tokens> out=<output_tokens>
+```
+
+**Example:**
+
+```bash
+python3 -m src.main load-session a3f9d2e1b0c4
+```
+
+```text
+a3f9d2e1b0c4...
+3 messages
+in=142 out=88
+```
+
+<Note>
+Sessions are stored under `.port_sessions/` relative to the working directory. The file is named `<session_id>.json`.
+</Note>
+
+## Python API
+
+### Creating an engine
+
+```python
+from src.query_engine import QueryEnginePort
+
+# Fresh engine tied to the current workspace manifest — run from the repo root
+engine = QueryEnginePort.from_workspace()
+```
+
+### Restoring a saved session
+
+```python
+engine = QueryEnginePort.from_saved_session("a3f9d2e1b0c4")
+```
+
+`from_saved_session()` reconstructs the engine with:
+- the stored `session_id`
+- `mutable_messages` populated from saved messages
+- `total_usage` restored from saved token counts
+- `transcript_store.flushed = True` (marking the restored transcript as already flushed)
+
+### Persisting a session
+
+```python
+path = engine.persist_session()
+# Returns the file path as a string, e.g. ".port_sessions/a3f9....json"
+```
+
+`persist_session()` always calls `flush_transcript()` before writing, ensuring `flushed=True` on return.
+
+## Turn limits and budget
+
+<CardGroup cols={2}>
+  <Card title="Max turns">
+    Default `8`. When `len(mutable_messages) >= max_turns`, `submit_message()` returns immediately with `stop_reason='max_turns_reached'` without appending the new prompt.
+  </Card>
+  <Card title="Max budget tokens">
+    Default `2000`. If the projected cumulative token count exceeds this after a turn, `stop_reason` is set to `'max_budget_reached'` (the message is still recorded).
+  </Card>
+</CardGroup>
+
+These defaults live in `QueryEngineConfig`:
+
+```python
+@dataclass(frozen=True)
+class QueryEngineConfig:
+    max_turns: int = 8
+    max_budget_tokens: int = 2000
+    compact_after_turns: int = 12
+    structured_output: bool = False
+    structured_retry_limit: int = 2
+```
+
+## Message compaction
+
+After each turn, `compact_messages_if_needed()` checks whether `mutable_messages` exceeds `compact_after_turns` (default `12`). If so, only the most recent `compact_after_turns` messages are kept. The same window is applied to `transcript_store.entries`.
+
+```python
+def compact_messages_if_needed(self) -> None:
+    if len(self.mutable_messages) > self.config.compact_after_turns:
+        self.mutable_messages[:] = self.mutable_messages[-self.config.compact_after_turns:]
+    self.transcript_store.compact(self.config.compact_after_turns)
+```
+
+<Note>
+Compaction happens in-place on the live `mutable_messages` list. The persisted session file always reflects the state at the time `persist_session()` was called.
+</Note>
+
+## Stop reasons
+
+| `stop_reason` | Meaning |
+|---|---|
+| `completed` | Turn processed successfully within all limits |
+| `max_turns_reached` | `len(mutable_messages) >= max_turns` at time of call; prompt not recorded |
+| `max_budget_reached` | Projected token count exceeded `max_budget_tokens`; turn was still recorded |
+
+## Streaming events
+
+`stream_submit_message()` yields a sequence of typed event dicts before and after the underlying `submit_message()` call:
+
+| Event type | When emitted |
+|---|---|
+| `message_start` | Always first; carries `session_id` and `prompt` |
+| `command_match` | When matched commands are non-empty |
+| `tool_match` | When matched tools are non-empty |
+| `permission_denial` | When denied tools are non-empty |
+| `message_delta` | Carries the formatted output text |
+| `message_stop` | Always last; carries `usage`, `stop_reason`, and `transcript_size` |

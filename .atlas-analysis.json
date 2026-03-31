@@ -1,0 +1,104 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Claw Code",
+  "projectDescription": "A Python rewrite of Claude Code's agent harness runtime, providing CLI-driven tool routing, command orchestration, session management, and parity auditing against the original TypeScript architecture.",
+  "theme": "luma",
+  "primaryColor": "#7c7c7c",
+  "lightColor": "#0a0a0a",
+  "darkColor": "#c7c7c7",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/harness-architecture",
+              "concepts/commands-and-tools",
+              "concepts/sessions-and-state",
+              "concepts/permissions"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/routing-prompts",
+              "guides/session-management",
+              "guides/parity-audit",
+              "guides/remote-modes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "CLI Commands",
+            "pages": [
+              "reference/commands/summary",
+              "reference/commands/manifest",
+              "reference/commands/subsystems",
+              "reference/commands/commands-tools",
+              "reference/commands/runtime-modes",
+              "reference/commands/session-commands"
+            ]
+          },
+          {
+            "group": "Python API",
+            "pages": [
+              "reference/api/port-runtime",
+              "reference/api/query-engine",
+              "reference/api/permissions",
+              "reference/api/models"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "CLI-driven agent harness runtime with 20+ subcommands",
+    "Command and tool routing engine with fuzzy prompt matching",
+    "Session persistence and transcript management",
+    "Tool permission gating with deny-list and prefix filtering",
+    "Parity audit against original TypeScript Claude Code archive",
+    "Remote, SSH, Teleport, and deep-link runtime branching modes",
+    "Structured and streaming output modes for turn-loop orchestration",
+    "Bootstrap graph and command graph introspection"
+  ],
+  "publicApiSurface": [
+    "python3 -m src.main summary",
+    "python3 -m src.main manifest",
+    "python3 -m src.main parity-audit",
+    "python3 -m src.main subsystems --limit N",
+    "python3 -m src.main commands [--limit N] [--query Q]",
+    "python3 -m src.main tools [--limit N] [--query Q] [--simple-mode] [--no-mcp]",
+    "python3 -m src.main route <prompt>",
+    "python3 -m src.main bootstrap <prompt>",
+    "python3 -m src.main turn-loop <prompt> [--max-turns N] [--structured-output]",
+    "python3 -m src.main flush-transcript <prompt>",
+    "python3 -m src.main load-session <session_id>",
+    "python3 -m src.main remote-mode <target>",
+    "python3 -m src.main ssh-mode <target>",
+    "python3 -m src.main teleport-mode <target>",
+    "python3 -m src.main exec-command <name> <prompt>",
+    "python3 -m src.main exec-tool <name> <payload>",
+    "PortRuntime.route_prompt(prompt, limit)",
+    "PortRuntime.bootstrap_session(prompt, limit)",
+    "PortRuntime.run_turn_loop(prompt, limit, max_turns, structured_output)",
+    "QueryEnginePort.submit_message(prompt, matched_commands, matched_tools, denied_tools)",
+    "QueryEnginePort.stream_submit_message(prompt, matched_commands, matched_tools, denied_tools)",
+    "QueryEnginePort.persist_session()",
+    "ToolPermissionContext.from_iterables(deny_names, deny_prefixes)"
+  ]
+}

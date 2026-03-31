@@ -1,0 +1,126 @@
+---
+title: 'Session commands'
+description: 'Persist session transcripts and reload previously stored sessions using flush-transcript and load-session.'
+sidebarTitle: 'Session commands'
+---
+
+Claw Code keeps a lightweight session store under `.port_sessions/` in the working directory. These two commands let you persist a new session and reload an existing one.
+
+---
+
+## `flush-transcript`
+
+Persists and flushes a temporary session transcript.
+
+```bash
+python3 -m src.main flush-transcript <prompt>
+```
+
+### Arguments
+
+<ParamField path="prompt" type="string" required>
+  A prompt string to submit to the `QueryEnginePort` before the transcript is persisted. This seeds the session with at least one message so the saved file is non-empty.
+</ParamField>
+
+### What it does
+
+1. Builds a `QueryEnginePort` from the current workspace.
+2. Calls `engine.submit_message(prompt)` to add the prompt to the session.
+3. Calls `engine.persist_session()`, which flushes the `TranscriptStore` and writes a JSON file to `.port_sessions/<session_id>.json`.
+4. Prints the path to the saved file and the flushed flag.
+
+### Output format
+
+```text
+.port_sessions/a3f1c2d4e5b6c7d8e9f0a1b2c3d4e5f6.json
+flushed=True
+```
+
+| Line | Description |
+|---|---|
+| Line 1 | Relative or absolute path to the saved session JSON file |
+| Line 2 | `flushed=True` confirms the `TranscriptStore` was flushed successfully |
+
+### Session file format
+
+The JSON file written to `.port_sessions/` follows the `StoredSession` schema:
+
+```json
+{
+  "session_id": "a3f1c2d4e5b6c7d8e9f0a1b2c3d4e5f6",
+  "messages": [
+    "explain the bootstrap sequence"
+  ],
+  "input_tokens": 42,
+  "output_tokens": 18
+}
+```
+
+### Example
+
+```bash
+python3 -m src.main flush-transcript "explain the bootstrap sequence"
+```
+
+```text
+.port_sessions/a3f1c2d4e5b6c7d8e9f0a1b2c3d4e5f6.json
+flushed=True
+```
+
+<Note>
+The `session_id` is a random UUID hex string generated when the `QueryEnginePort` is created. Copy it from the output path to use with `load-session`.
+</Note>
+
+---
+
+## `load-session`
+
+Loads a previously persisted session by its session ID and prints a summary.
+
+```bash
+python3 -m src.main load-session <session_id>
+```
+
+### Arguments
+
+<ParamField path="session_id" type="string" required>
+  The UUID hex string identifying the session. This must match the filename (without the `.json` extension) in `.port_sessions/`.
+</ParamField>
+
+### What it does
+
+Reads `.port_sessions/<session_id>.json`, deserialises the `StoredSession`, and prints a three-line summary.
+
+### Output format
+
+```text
+<session_id>
+<N> messages
+in=<input_tokens> out=<output_tokens>
+```
+
+| Line | Description |
+|---|---|
+| Line 1 | The session ID |
+| Line 2 | Number of stored messages (prompts) in the session |
+| Line 3 | Token usage totals: input tokens and output tokens |
+
+### Example
+
+```bash
+python3 -m src.main load-session a3f1c2d4e5b6c7d8e9f0a1b2c3d4e5f6
+```
+
+```text
+a3f1c2d4e5b6c7d8e9f0a1b2c3d4e5f6
+1 messages
+in=42 out=18
+```
+
+<Warning>
+`load-session` reads the file from `.port_sessions/` in the **current working directory**. Run it from the project root, or the file will not be found.
+</Warning>
+
+### When to use these commands
+
+Use `flush-transcript` at the end of an exploration workflow to checkpoint your session before closing the terminal. Use `load-session` to verify that the file was written correctly and to inspect the token usage before deciding whether to restore the session in a future workflow.

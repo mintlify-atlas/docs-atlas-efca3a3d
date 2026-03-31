@@ -1,0 +1,280 @@
+---
+title: 'Commands and tools'
+description: 'Browse, inspect, route, and execute the mirrored command and tool inventories with the commands, tools, show-command, show-tool, exec-command, exec-tool, and route commands.'
+sidebarTitle: 'Commands and tools'
+---
+
+These commands let you explore and exercise the mirrored command and tool inventories that Claw Code builds from the archived TypeScript snapshots.
+
+---
+
+## `commands`
+
+Lists mirrored command entries from the archived snapshot.
+
+```bash
+python3 -m src.main commands [--limit N] [--query Q] [--no-plugin-commands] [--no-skill-commands]
+```
+
+### Arguments
+
+<ParamField path="--limit" type="integer" default="20">
+  Maximum number of entries to display.
+</ParamField>
+
+<ParamField path="--query" type="string">
+  Search string. When provided, the command calls `render_command_index()` which performs a fuzzy match and returns a ranked Markdown index instead of the plain list.
+</ParamField>
+
+<ParamField path="--no-plugin-commands" type="boolean" default="false">
+  Exclude plugin-sourced commands from the listing.
+</ParamField>
+
+<ParamField path="--no-skill-commands" type="boolean" default="false">
+  Exclude skill-sourced commands from the listing.
+</ParamField>
+
+### Output format
+
+Without `--query`:
+
+```text
+Command entries: 42
+
+- /compact — commands/compact.ts
+- /config — commands/config.ts
+- /doctor — commands/doctor.ts
+- /help — commands/help.ts
+- /init — commands/init.ts
+```
+
+With `--query`:
+
+```text
+## Command index — query: "config"
+
+- /config — commands/config.ts
+- /init — commands/init.ts
+```
+
+---
+
+## `tools`
+
+Lists mirrored tool entries from the archived snapshot.
+
+```bash
+python3 -m src.main tools [--limit N] [--query Q] [--simple-mode] [--no-mcp] [--deny-tool NAME] [--deny-prefix PREFIX]
+```
+
+### Arguments
+
+<ParamField path="--limit" type="integer" default="20">
+  Maximum number of entries to display.
+</ParamField>
+
+<ParamField path="--query" type="string">
+  Search string. When provided, calls `render_tool_index()` for a ranked Markdown result.
+</ParamField>
+
+<ParamField path="--simple-mode" type="boolean" default="false">
+  Load the tool inventory in simple mode (reduced tool set, no advanced tool variants).
+</ParamField>
+
+<ParamField path="--no-mcp" type="boolean" default="false">
+  Exclude MCP-sourced tools from the listing.
+</ParamField>
+
+<ParamField path="--deny-tool" type="string">
+  Deny a specific tool by exact name. Can be repeated to deny multiple tools.
+
+  ```bash
+  python3 -m src.main tools --deny-tool Bash --deny-tool Write
+  ```
+</ParamField>
+
+<ParamField path="--deny-prefix" type="string">
+  Deny all tools whose names start with a given prefix. Can be repeated.
+
+  ```bash
+  python3 -m src.main tools --deny-prefix mcp_
+  ```
+</ParamField>
+
+### Output format
+
+Without `--query`:
+
+```text
+Tool entries: 18
+
+- Bash — tools/bash.ts
+- Read — tools/read.ts
+- Write — tools/write.ts
+- Edit — tools/edit.ts
+- Glob — tools/glob.ts
+```
+
+---
+
+## `show-command`
+
+Shows one mirrored command entry by exact name.
+
+```bash
+python3 -m src.main show-command <name>
+```
+
+### Arguments
+
+<ParamField path="name" type="string" required>
+  Exact name of the command to look up (e.g. `/config`).
+</ParamField>
+
+### Output format
+
+```text
+/config
+commands/config.ts
+Manages local and global Claude configuration settings
+```
+
+Three lines: name, source hint, responsibility description. Returns exit code `1` if the name is not found.
+
+---
+
+## `show-tool`
+
+Shows one mirrored tool entry by exact name.
+
+```bash
+python3 -m src.main show-tool <name>
+```
+
+### Arguments
+
+<ParamField path="name" type="string" required>
+  Exact name of the tool to look up (e.g. `Bash`).
+</ParamField>
+
+### Output format
+
+```text
+Bash
+tools/bash.ts
+Executes shell commands in a sandboxed environment
+```
+
+Three lines: name, source hint, responsibility description. Returns exit code `1` if the name is not found.
+
+---
+
+## `exec-command`
+
+Executes a mirrored command shim by exact name.
+
+```bash
+python3 -m src.main exec-command <name> <prompt>
+```
+
+### Arguments
+
+<ParamField path="name" type="string" required>
+  Exact name of the command to execute.
+</ParamField>
+
+<ParamField path="prompt" type="string" required>
+  The prompt string to pass to the command shim's `execute()` method.
+</ParamField>
+
+### Output format
+
+Prints the `message` field from the `ExecutionResult`. Returns exit code `0` when the command reports `handled=True`, or `1` otherwise.
+
+```bash
+python3 -m src.main exec-command /config "show current model"
+```
+
+```text
+[/config] executed with prompt: show current model
+```
+
+---
+
+## `exec-tool`
+
+Executes a mirrored tool shim by exact name.
+
+```bash
+python3 -m src.main exec-tool <name> <payload>
+```
+
+### Arguments
+
+<ParamField path="name" type="string" required>
+  Exact name of the tool to execute.
+</ParamField>
+
+<ParamField path="payload" type="string" required>
+  A string payload passed to the tool shim's `execute()` method. For tools that expect structured input, pass a JSON string.
+</ParamField>
+
+### Output format
+
+Prints the `message` field from the `ExecutionResult`. Returns exit code `0` when `handled=True`, or `1` otherwise.
+
+```bash
+python3 -m src.main exec-tool Read '{"file_path": "src/main.py"}'
+```
+
+```text
+[Read] executed with payload: {"file_path": "src/main.py"}
+```
+
+---
+
+## `route`
+
+Routes a prompt across the full command and tool inventories and returns ranked matches.
+
+```bash
+python3 -m src.main route <prompt> [--limit N]
+```
+
+### Arguments
+
+<ParamField path="prompt" type="string" required>
+  Free-text prompt to route. The router tokenises the prompt, scores each command and tool by counting token matches against the entry's name, source hint, and responsibility fields, then returns the top matches.
+</ParamField>
+
+<ParamField path="--limit" type="integer" default="5">
+  Maximum number of matches to return. The router always tries to include at least one command match and one tool match before filling remaining slots with the highest-scoring leftovers.
+</ParamField>
+
+### Output format
+
+Each line is tab-separated:
+
+```text
+<kind>\t<name>\t<score>\t<source_hint>
+```
+
+```bash
+python3 -m src.main route "read a file" --limit 3
+```
+
+```text
+tool	Read	2	tools/read.ts
+command	/help	1	commands/help.ts
+tool	Glob	1	tools/glob.ts
+```
+
+If no matches are found the output is:
+
+```text
+No mirrored command/tool matches found.
+```
+
+<Note>
+`route` is the same scoring logic used internally by `bootstrap` and `turn-loop`. Running it directly lets you inspect and tune the routing behaviour without triggering a full runtime session.
+</Note>

@@ -1,0 +1,228 @@
+---
+title: "Data Models"
+description: "Core dataclasses used throughout the Claw Code Python API"
+---
+
+All models are defined in `src.models` and use Python's standard `dataclasses` module. Frozen dataclasses (`frozen=True`) are immutable after construction.
+
+```python
+from src.models import (
+    Subsystem,
+    PortingModule,
+    PortingBacklog,
+    PermissionDenial,
+    UsageSummary,
+)
+```
+
+---
+
+## Subsystem
+
+A frozen dataclass describing a logical subsystem within the Claude Code source tree that Claw Code mirrors.
+
+### Fields
+
+<ResponseField name="name" type="string" required>
+  Human-readable subsystem name (e.g. `"query_engine"`, `"tools"`).
+</ResponseField>
+
+<ResponseField name="path" type="string" required>
+  Relative path to the subsystem within the source tree.
+</ResponseField>
+
+<ResponseField name="file_count" type="number" required>
+  Number of source files in this subsystem.
+</ResponseField>
+
+<ResponseField name="notes" type="string" required>
+  Free-text notes about porting status or design decisions.
+</ResponseField>
+
+```python
+from src.models import Subsystem
+
+sub = Subsystem(
+    name="query_engine",
+    path="src/query_engine",
+    file_count=3,
+    notes="Core conversation loop; session persistence implemented.",
+)
+
+print(sub.name)        # "query_engine"
+print(sub.file_count)  # 3
+```
+
+---
+
+## PortingModule
+
+A frozen dataclass representing a single command or tool that has been mirrored from the Claude Code TypeScript source into the Python port.
+
+### Fields
+
+<ResponseField name="name" type="string" required>
+  Module name as it appears in Claude Code (e.g. `"BashTool"`, `"compact"`).
+</ResponseField>
+
+<ResponseField name="responsibility" type="string" required>
+  Short description of what this module does.
+</ResponseField>
+
+<ResponseField name="source_hint" type="string" required>
+  Path or identifier in the upstream source that this module mirrors (e.g. `"src/tools/BashTool.ts"`).
+</ResponseField>
+
+<ResponseField name="status" type="string" default='"planned"'>
+  Current porting status. Common values: `"planned"`, `"mirrored"`, `"complete"`.
+</ResponseField>
+
+```python
+from src.models import PortingModule
+
+module = PortingModule(
+    name="FileReadTool",
+    responsibility="Read file contents from the workspace",
+    source_hint="src/tools/FileReadTool.ts",
+    status="mirrored",
+)
+
+print(module.name)    # "FileReadTool"
+print(module.status)  # "mirrored"
+```
+
+`PortingModule` is the element type of `PORTED_COMMANDS` and `PORTED_TOOLS`, and is returned by functions such as `get_tool`, `get_command`, `find_tools`, and `find_commands`.
+
+---
+
+## PortingBacklog
+
+A mutable dataclass grouping a set of `PortingModule` entries under a named backlog. Used to render the command and tool surfaces in `QueryEnginePort.render_summary`.
+
+### Fields
+
+<ResponseField name="title" type="string" required>
+  Display title for this backlog (e.g. `"Command surface"`, `"Tool surface"`).
+</ResponseField>
+
+<ResponseField name="modules" type="list[PortingModule]" default="[]">
+  The list of modules in this backlog.
+</ResponseField>
+
+### Methods
+
+#### summary_lines
+
+```python
+def summary_lines(self) -> list[str]
+```
+
+Returns one formatted string per module:
+
+```
+- {name} [{status}] — {responsibility} (from {source_hint})
+```
+
+```python
+from src.models import PortingBacklog, PortingModule
+
+backlog = PortingBacklog(
+    title="Tool surface",
+    modules=[
+        PortingModule("FileReadTool", "Read files", "src/tools/FileReadTool.ts", "mirrored"),
+        PortingModule("BashTool", "Run shell commands", "src/tools/BashTool.ts", "planned"),
+    ],
+)
+
+for line in backlog.summary_lines():
+    print(line)
+# - FileReadTool [mirrored] — Read files (from src/tools/FileReadTool.ts)
+# - BashTool [planned] — Run shell commands (from src/tools/BashTool.ts)
+```
+
+---
+
+## PermissionDenial
+
+A frozen dataclass recorded when a tool is blocked by a `ToolPermissionContext`. Appears in `TurnResult.permission_denials`.
+
+See [ToolPermissionContext](/reference/api/permissions) for the full permission gating reference.
+
+### Fields
+
+<ResponseField name="tool_name" type="string" required>
+  The name of the tool that was blocked.
+</ResponseField>
+
+<ResponseField name="reason" type="string" required>
+  Human-readable explanation for why the tool was blocked.
+</ResponseField>
+
+```python
+from src.models import PermissionDenial
+
+denial = PermissionDenial(
+    tool_name="BashTool",
+    reason="destructive shell execution remains gated in the Python port",
+)
+
+print(denial.tool_name)  # "BashTool"
+print(denial.reason)
+```
+
+---
+
+## UsageSummary
+
+A frozen dataclass that tracks cumulative token usage across turns. `QueryEnginePort` maintains one instance and replaces it after each turn via `add_turn`.
+
+<Note>
+Token counts are approximated using word counts (`str.split()`), not a tokeniser. Treat the values as order-of-magnitude estimates rather than precise token counts.
+</Note>
+
+### Fields
+
+<ResponseField name="input_tokens" type="number" default="0">
+  Cumulative word count of all prompts submitted to the engine.
+</ResponseField>
+
+<ResponseField name="output_tokens" type="number" default="0">
+  Cumulative word count of all outputs produced by the engine.
+</ResponseField>
+
+### Methods
+
+#### add_turn
+
+```python
+def add_turn(self, prompt: str, output: str) -> UsageSummary
+```
+
+Returns a **new** `UsageSummary` instance with the word counts of `prompt` and `output` added to the current totals. The original instance is not mutated.
+
+<ParamField path="prompt" type="string" required>
+  The prompt submitted for this turn.
+</ParamField>
+
+<ParamField path="output" type="string" required>
+  The output produced for this turn.
+</ParamField>
+
+```python
+from src.models import UsageSummary
+
+usage = UsageSummary()
+print(usage.input_tokens, usage.output_tokens)  # 0 0
+
+usage = usage.add_turn(
+    prompt="explain the routing algorithm",
+    output="The routing algorithm tokenises the prompt and scores each module...",
+)
+
+print(usage.input_tokens)   # 4  (words in prompt)
+print(usage.output_tokens)  # 9  (words in output)
+
+# Chain multiple turns
+usage = usage.add_turn("follow up question", "Here is the answer...")
+print(usage.input_tokens)   # 7
+```
